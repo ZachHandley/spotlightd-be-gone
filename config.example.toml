@@ -1,0 +1,61 @@
+# spotlightd-be-gone configuration.
+#
+# Installed location: /etc/spotlightd-be-gone/config.toml
+# If this file is absent, the daemon falls back to these same defaults with
+# `roots` set to the invoking user's $HOME.
+
+# Directories to sweep, and the boundary that fs_usage-driven exclusions are
+# confined to. Anything Spotlight touches outside these roots is left alone.
+roots = ["/Users/youruser"]
+
+# When false, the daemon only logs what it WOULD exclude (monitor mode).
+auto_apply = true
+
+# Aggregate Spotlight CPU percent (summed across corespotlightd/mds*/mdworker*)
+# that triggers a short fs_usage sample.
+cpu_threshold = 40.0
+
+# Seconds between CPU samples in the watch loop.
+poll_secs = 5
+
+# How long to run fs_usage once a spike is detected.
+sample_secs = 3
+
+# The spike must persist this many seconds before sampling.
+sustain_secs = 5
+
+# Seconds between proactive full sweeps (default 6h).
+sweep_interval_secs = 21600
+
+# Where exclusions are recorded (append-only JSONL).
+ledger_path = "/var/lib/spotlightd-be-gone/ledger.jsonl"
+
+# Directories worth excluding. These supplement the built-in structural
+# heuristics (node_modules, target, dist, build, __pycache__, .git, Caches, …);
+# a glob match is classified as "configured".
+junk_globs = [
+  "**/node_modules",
+  "**/target",
+  "**/.venv",
+  "**/__pycache__",
+  "**/dist",
+  "**/build",
+  "**/.next",
+  "**/.nuxt",
+  "**/.turbo",
+  "**/.parcel-cache",
+  "**/.cargo-target",
+  "**/DerivedData",
+  "**/.gradle",
+  "**/.dart_tool",
+  "**/.pytest_cache",
+  "**/.mypy_cache",
+  "**/.cache",
+]
+
+# Directories that must NEVER be excluded, even if they match a junk glob.
+# Protection always wins over every other rule.
+protect_globs = [
+  "/Users/youruser/Documents/**",
+  "/Users/youruser/Desktop/**",
+]

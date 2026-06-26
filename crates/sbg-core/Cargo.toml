@@ -1,0 +1,19 @@
+[package]
+name         = "sbg-core"
+version      = { workspace = true }
+edition      = { workspace = true }
+rust-version = { workspace = true }
+license      = { workspace = true }
+repository   = { workspace = true }
+authors      = { workspace = true }
+description  = "Core logic for spotlightd-be-gone: glob rules, directory classifier, fs_usage parser, ledger."
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow = "1.0.103"
+globset = "0.4.18"
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+thiserror = "2.0.18"

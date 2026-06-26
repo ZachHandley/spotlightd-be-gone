@@ -1,0 +1,5 @@
+/target
+**/target/sbg-sweep-test-*
+.DS_Store
+*.swp
+*.swo
