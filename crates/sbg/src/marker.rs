@@ -7,6 +7,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use anyhow::{Context, Result};
 use sbg_core::{Classification, Ledger, LedgerEntry, MARKER_NAME, Verdict};
 
+use crate::gitignore;
+
 /// Result of attempting to exclude a directory.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Outcome {
@@ -48,6 +50,9 @@ pub fn mark(
         return Ok(Outcome::WouldMark);
     }
     fs::File::create(&marker).with_context(|| format!("creating marker {}", marker.display()))?;
+    // Keep the marker out of `git status` if it landed inside a repo.
+    // Best-effort: a git failure must not undo a successful exclusion.
+    let _ = gitignore::ensure_excluded(dir);
     ledger.append(&LedgerEntry {
         path: dir.to_path_buf(),
         marker,

@@ -1,54 +1,69 @@
-//! Daemon/CLI configuration, loaded from a TOML file with sensible defaults.
+//! User-level configuration, loaded from a TOML file with sensible defaults.
+//! Nothing here requires root: state lives under the user's home.
 
 use std::path::PathBuf;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 
-/// Default location of the config file when installed as a system daemon.
-pub const DEFAULT_CONFIG_PATH: &str = "/etc/spotlightd-be-gone/config.toml";
-/// Default location of the JSONL ledger.
-pub const DEFAULT_LEDGER_PATH: &str = "/var/lib/spotlightd-be-gone/ledger.jsonl";
+/// `$HOME`, or `/` if somehow unset.
+#[must_use]
+pub fn home() -> PathBuf {
+    std::env::var_os("HOME").map_or_else(|| PathBuf::from("/"), PathBuf::from)
+}
+
+/// Base directory for persisted state (`$XDG_STATE_HOME` or `~/.local/state`).
+#[must_use]
+pub fn state_dir() -> PathBuf {
+    std::env::var_os("XDG_STATE_HOME")
+        .map_or_else(|| home().join(".local/state"), PathBuf::from)
+        .join("spotlightd-be-gone")
+}
+
+/// Default config path (`$XDG_CONFIG_HOME` or `~/.config`).
+#[must_use]
+pub fn default_config_path() -> PathBuf {
+    std::env::var_os("XDG_CONFIG_HOME")
+        .map_or_else(|| home().join(".config"), PathBuf::from)
+        .join("spotlightd-be-gone/config.toml")
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Config {
-    /// Roots to sweep and to confine `fs_usage`-driven exclusions to.
+    /// Default roots used when `sweep` is run with no path arguments and no
+    /// roots have been remembered yet.
     pub roots: Vec<PathBuf>,
-    /// If false, only log what would be excluded (monitor-only mode).
+    /// If false, only report what would be excluded (write nothing).
     pub auto_apply: bool,
-    /// Aggregate Spotlight CPU percent that triggers an `fs_usage` sample.
-    pub cpu_threshold: f64,
-    /// Seconds between CPU samples in the watch loop.
-    pub poll_secs: u64,
-    /// How long to run `fs_usage` once a spike is detected.
-    pub sample_secs: u64,
-    /// How long the spike must persist before sampling (consecutive polls).
-    pub sustain_secs: u64,
-    /// Seconds between proactive full sweeps.
+    /// Interval the scheduled `resweep` LaunchAgent runs at (seconds).
     pub sweep_interval_secs: u64,
-    /// Directories worth excluding (glob patterns).
+    /// Directories worth excluding (glob patterns) on top of the structural
+    /// heuristics.
     pub junk_globs: Vec<String>,
-    /// Directories that must never be excluded (glob patterns).
+    /// Directories that must never be excluded (glob patterns). Always win.
     pub protect_globs: Vec<String>,
-    /// Where to record exclusions.
+    /// Append-only JSONL ledger of exclusions.
     pub ledger_path: PathBuf,
+    /// JSON registry of remembered sweep roots.
+    pub roots_path: PathBuf,
 }
 
 impl Default for Config {
     fn default() -> Self {
-        let home = std::env::var("HOME").unwrap_or_else(|_| "/Users".into());
+        let home = home();
+        let state = state_dir();
         Self {
-            roots: vec![PathBuf::from(&home)],
+            roots: vec![home.clone()],
             auto_apply: true,
-            cpu_threshold: 40.0,
-            poll_secs: 5,
-            sample_secs: 3,
-            sustain_secs: 5,
             sweep_interval_secs: 6 * 60 * 60,
             junk_globs: default_junk_globs(),
-            protect_globs: vec![format!("{home}/Documents/**"), format!("{home}/Desktop/**")],
-            ledger_path: PathBuf::from(DEFAULT_LEDGER_PATH),
+            protect_globs: vec![
+                format!("{}/Documents/**", home.display()),
+                format!("{}/Desktop/**", home.display()),
+            ],
+            ledger_path: state.join("ledger.jsonl"),
+            roots_path: state.join("roots.json"),
         }
     }
 }
@@ -65,7 +80,7 @@ impl Config {
         toml::from_str(&text).with_context(|| format!("parsing config {}", path.display()))
     }
 
-    /// Serialize to a TOML string (used by `install` to write a default config).
+    /// Serialize to a TOML string.
     pub fn to_toml(&self) -> Result<String> {
         toml::to_string_pretty(self).context("serializing config")
     }
@@ -101,11 +116,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_have_globs_and_roots() {
+    fn defaults_have_globs_and_user_paths() {
         let c = Config::default();
         assert!(!c.roots.is_empty());
         assert!(c.junk_globs.iter().any(|g| g.contains("node_modules")));
         assert!(c.auto_apply);
+        // state paths are under the user's home, never /var or /etc
+        assert!(!c.ledger_path.starts_with("/var"));
+        assert!(!c.ledger_path.starts_with("/etc"));
     }
 
     #[test]
@@ -113,7 +131,7 @@ mod tests {
         let c = Config::default();
         let text = c.to_toml().unwrap();
         let back: Config = toml::from_str(&text).unwrap();
-        assert!((back.cpu_threshold - c.cpu_threshold).abs() < f64::EPSILON);
         assert_eq!(back.junk_globs, c.junk_globs);
+        assert_eq!(back.sweep_interval_secs, c.sweep_interval_secs);
     }
 }

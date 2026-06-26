@@ -1,53 +1,56 @@
-//! `spotlightd-be-gone` — watch macOS Spotlight and exclude junk directories
-//! (node_modules, target, caches, …) from indexing.
+//! `spotlightd-be-gone` — exclude junk directories (node_modules, target,
+//! caches, …) from macOS Spotlight indexing. User-level; no root required.
 #![allow(clippy::doc_markdown)]
 
 mod config;
+mod gitignore;
 mod install;
 mod marker;
-mod spotlight;
 mod sweep;
-mod watch;
 
-use std::path::PathBuf;
-use std::time::Duration;
+use std::path::{Path, PathBuf};
+use std::process::Command;
 
 use anyhow::Result;
 use clap::{Parser, Subcommand};
-use sbg_core::{Ledger, Rules};
-use tracing_subscriber::EnvFilter;
+use sbg_core::{Ledger, RootRegistry, Rules};
 
-use config::{Config, DEFAULT_CONFIG_PATH};
+use config::Config;
 use marker::Outcome;
 
 #[derive(Parser)]
 #[command(
     name = "spotlightd-be-gone",
     version,
-    about = "Watch macOS Spotlight and exclude junk directories from indexing"
+    about = "Exclude junk directories from macOS Spotlight indexing (no root needed)"
 )]
 struct Cli {
-    /// Path to the TOML config file.
-    #[arg(long, global = true, default_value = DEFAULT_CONFIG_PATH)]
-    config: PathBuf,
+    /// Path to the TOML config file (default: ~/.config/spotlightd-be-gone/config.toml).
+    #[arg(long, global = true)]
+    config: Option<PathBuf>,
     #[command(subcommand)]
     cmd: Cmd,
 }
 
 #[derive(Subcommand)]
 enum Cmd {
-    /// Run the watch daemon: sample Spotlight and exclude hot junk dirs.
-    Watch,
-    /// One-shot sweep of configured roots.
+    /// Sweep the given directories (recursively) and exclude junk. With no
+    /// paths, sweeps the remembered roots (or the config defaults). Swept paths
+    /// are remembered for `resweep`.
     Sweep {
-        /// Show what would be excluded without writing any markers.
+        /// Directories to sweep. Repeatable.
+        paths: Vec<PathBuf>,
+        /// Show what would be excluded without writing anything.
         #[arg(long)]
         dry_run: bool,
-        /// Override the roots to sweep (repeatable; defaults to config).
-        #[arg(long = "root")]
-        roots: Vec<PathBuf>,
     },
-    /// Show Spotlight index status, a live CPU sample, and marker count.
+    /// Re-sweep every remembered root (catches newly-created junk dirs).
+    Resweep {
+        /// Show what would be excluded without writing anything.
+        #[arg(long)]
+        dry_run: bool,
+    },
+    /// Show Spotlight index status, remembered roots, and exclusion count.
     Status,
     /// List every directory this tool has excluded.
     List,
@@ -56,52 +59,50 @@ enum Cmd {
         /// The directory to un-exclude.
         path: PathBuf,
     },
-    /// Install the root LaunchDaemon (requires sudo).
+    /// Forget a remembered sweep root (does not remove its markers).
+    Forget {
+        /// The root to stop re-sweeping.
+        path: PathBuf,
+    },
+    /// Install a user LaunchAgent that runs `resweep` on a schedule (no root).
     Install,
-    /// Remove the root LaunchDaemon (requires sudo).
+    /// Remove the LaunchAgent.
     Uninstall,
 }
 
 fn main() -> Result<()> {
-    init_tracing();
     let cli = Cli::parse();
-    let cfg = Config::load(&cli.config)?;
+    let config_path = cli.config.unwrap_or_else(config::default_config_path);
+    let cfg = Config::load(&config_path)?;
 
     match cli.cmd {
-        Cmd::Watch => watch::run(&cfg),
-        Cmd::Sweep { dry_run, roots } => cmd_sweep(&cfg, dry_run, roots),
+        Cmd::Sweep { paths, dry_run } => cmd_sweep(&cfg, paths, dry_run),
+        Cmd::Resweep { dry_run } => cmd_resweep(&cfg, dry_run),
         Cmd::Status => cmd_status(&cfg),
         Cmd::List => cmd_list(&cfg),
         Cmd::Unmark { path } => cmd_unmark(&cfg, &path),
-        Cmd::Install => install::install(&cli.config),
+        Cmd::Forget { path } => cmd_forget(&cfg, &path),
+        Cmd::Install => install::install(&config_path),
         Cmd::Uninstall => install::uninstall(),
     }
 }
 
-fn init_tracing() {
-    let filter = EnvFilter::try_from_default_env().unwrap_or_else(|_| EnvFilter::new("info"));
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_target(false)
-        .init();
+#[derive(Default)]
+struct Stats {
+    marked: u32,
+    would: u32,
+    already: u32,
+    failed: u32,
 }
 
-fn cmd_sweep(cfg: &Config, dry_run: bool, roots_override: Vec<PathBuf>) -> Result<()> {
-    let rules = Rules::new(&cfg.junk_globs, &cfg.protect_globs)?;
-    let ledger = Ledger::new(&cfg.ledger_path);
-    let roots = if roots_override.is_empty() {
-        cfg.roots.clone()
-    } else {
-        roots_override
-    };
-    let apply = cfg.auto_apply && !dry_run;
-
-    let (mut marked, mut would, mut already) = (0u32, 0u32, 0u32);
-    for root in &roots {
-        for hit in sweep::collect(root, &rules) {
-            match marker::mark(&hit.dir, &hit.verdict, "sweep", &ledger, apply)? {
-                Outcome::Marked => {
-                    marked += 1;
+/// Walk every root and exclude what it finds, tolerating per-directory errors.
+fn run_over(roots: &[PathBuf], rules: &Rules, ledger: &Ledger, apply: bool) -> Stats {
+    let mut stats = Stats::default();
+    for root in roots {
+        for hit in sweep::collect(root, rules) {
+            match marker::mark(&hit.dir, &hit.verdict, "sweep", ledger, apply) {
+                Ok(Outcome::Marked) => {
+                    stats.marked += 1;
                     println!(
                         "excluded  {}  [{}] {}",
                         hit.dir.display(),
@@ -109,8 +110,8 @@ fn cmd_sweep(cfg: &Config, dry_run: bool, roots_override: Vec<PathBuf>) -> Resul
                         hit.verdict.reason
                     );
                 }
-                Outcome::WouldMark => {
-                    would += 1;
+                Ok(Outcome::WouldMark) => {
+                    stats.would += 1;
                     println!(
                         "would     {}  [{}] {}",
                         hit.dir.display(),
@@ -118,55 +119,108 @@ fn cmd_sweep(cfg: &Config, dry_run: bool, roots_override: Vec<PathBuf>) -> Resul
                         hit.verdict.reason
                     );
                 }
-                Outcome::AlreadyMarked => already += 1,
+                Ok(Outcome::AlreadyMarked) => stats.already += 1,
+                Err(e) => {
+                    stats.failed += 1;
+                    eprintln!("skip      {}  ({e})", hit.dir.display());
+                }
             }
         }
     }
+    stats
+}
 
+fn report(stats: &Stats, apply: bool) {
     if apply {
-        println!("\n{marked} newly excluded, {already} already excluded");
+        println!(
+            "\n{} newly excluded, {} already excluded, {} failed",
+            stats.marked, stats.already, stats.failed
+        );
     } else {
-        println!("\n{would} would be excluded, {already} already excluded (dry-run)");
+        println!(
+            "\n{} would be excluded, {} already excluded (dry-run)",
+            stats.would, stats.already
+        );
     }
+}
+
+fn cmd_sweep(cfg: &Config, paths: Vec<PathBuf>, dry_run: bool) -> Result<()> {
+    let rules = Rules::new(&cfg.junk_globs, &cfg.protect_globs)?;
+    let ledger = Ledger::new(&cfg.ledger_path);
+    let mut registry = RootRegistry::load(&cfg.roots_path)?;
+
+    // Choose roots: explicit args win; else remembered roots; else config.
+    let roots = if !paths.is_empty() {
+        paths
+            .into_iter()
+            .map(|p| canonicalize(&p))
+            .collect::<Vec<_>>()
+    } else if registry.is_empty() {
+        cfg.roots.clone()
+    } else {
+        registry.list()
+    };
+
+    let apply = cfg.auto_apply && !dry_run;
+    let stats = run_over(&roots, &rules, &ledger, apply);
+    report(&stats, apply);
+
+    // Remember what we actually swept (only when applying for real).
+    if apply {
+        let mut changed = false;
+        for root in &roots {
+            changed |= registry.add(root.clone());
+        }
+        if changed {
+            registry.save(&cfg.roots_path)?;
+        }
+    }
+    Ok(())
+}
+
+fn cmd_resweep(cfg: &Config, dry_run: bool) -> Result<()> {
+    let rules = Rules::new(&cfg.junk_globs, &cfg.protect_globs)?;
+    let ledger = Ledger::new(&cfg.ledger_path);
+    let registry = RootRegistry::load(&cfg.roots_path)?;
+
+    let roots = if registry.is_empty() {
+        println!("no remembered roots; falling back to config defaults");
+        cfg.roots.clone()
+    } else {
+        registry.list()
+    };
+    println!("resweeping {} root(s)", roots.len());
+
+    let apply = cfg.auto_apply && !dry_run;
+    let stats = run_over(&roots, &rules, &ledger, apply);
+    report(&stats, apply);
     Ok(())
 }
 
 #[allow(clippy::unnecessary_wraps)]
 fn cmd_status(cfg: &Config) -> Result<()> {
-    println!("Spotlight index status:\n{}", spotlight::mdutil_status());
+    println!("Spotlight index status:\n{}", mdutil_status());
 
-    let sample = spotlight::sample(Duration::from_secs(1));
-    let total: f64 = sample.iter().map(|p| p.cpu_percent).sum();
-    println!(
-        "\nSpotlight CPU (1s sample): {total:.1}% across {} process(es)",
-        sample.len()
-    );
-    for proc in sample.iter().take(6) {
-        println!(
-            "  {:>6.1}%  {} (pid {})",
-            proc.cpu_percent, proc.name, proc.pid
-        );
+    let registry = RootRegistry::load(&cfg.roots_path).unwrap_or_default();
+    println!("\nRemembered roots ({}):", registry.list().len());
+    for root in registry.list() {
+        println!("  {}", root.display());
     }
 
-    let ledger = Ledger::new(&cfg.ledger_path);
-    let entries = ledger.read_all().unwrap_or_default();
+    let entries = Ledger::new(&cfg.ledger_path).read_all().unwrap_or_default();
     let exclusions = entries.iter().filter(|e| e.source != "unmark").count();
     println!(
-        "\nLedger: {} ({exclusions} exclusion events)",
-        ledger.path().display()
+        "\n{exclusions} exclusions recorded ({})",
+        cfg.ledger_path.display()
     );
-    println!(
-        "auto_apply = {}, cpu_threshold = {}%",
-        cfg.auto_apply, cfg.cpu_threshold
-    );
+    println!("auto_apply = {}", cfg.auto_apply);
     Ok(())
 }
 
 fn cmd_list(cfg: &Config) -> Result<()> {
-    let ledger = Ledger::new(&cfg.ledger_path);
-    let entries = ledger.read_all()?;
+    let entries = Ledger::new(&cfg.ledger_path).read_all()?;
     if entries.is_empty() {
-        println!("no exclusions recorded ({})", ledger.path().display());
+        println!("no exclusions recorded ({})", cfg.ledger_path.display());
         return Ok(());
     }
     for e in &entries {
@@ -186,7 +240,7 @@ fn cmd_list(cfg: &Config) -> Result<()> {
     Ok(())
 }
 
-fn cmd_unmark(cfg: &Config, path: &std::path::Path) -> Result<()> {
+fn cmd_unmark(cfg: &Config, path: &Path) -> Result<()> {
     let ledger = Ledger::new(&cfg.ledger_path);
     if marker::unmark(path, &ledger)? {
         println!("removed marker from {}", path.display());
@@ -194,4 +248,31 @@ fn cmd_unmark(cfg: &Config, path: &std::path::Path) -> Result<()> {
         println!("no marker at {}", path.display());
     }
     Ok(())
+}
+
+fn cmd_forget(cfg: &Config, path: &Path) -> Result<()> {
+    let mut registry = RootRegistry::load(&cfg.roots_path)?;
+    let target = canonicalize(path);
+    if registry.remove(&target) {
+        registry.save(&cfg.roots_path)?;
+        println!("forgot root {}", target.display());
+    } else {
+        println!("{} was not a remembered root", target.display());
+    }
+    Ok(())
+}
+
+/// Best-effort canonicalisation; falls back to the path as given.
+fn canonicalize(p: &Path) -> PathBuf {
+    std::fs::canonicalize(p).unwrap_or_else(|_| p.to_path_buf())
+}
+
+fn mdutil_status() -> String {
+    Command::new("mdutil")
+        .args(["-s", "/"])
+        .output()
+        .map_or_else(
+            |_| "(mdutil unavailable)".into(),
+            |o| String::from_utf8_lossy(&o.stdout).trim().to_string(),
+        )
 }

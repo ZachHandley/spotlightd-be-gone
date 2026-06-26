@@ -1,30 +1,33 @@
 # spotlightd-be-gone
 
-A small macOS daemon that stops Spotlight from wasting CPU and disk I/O indexing
+A small macOS tool that stops Spotlight from wasting CPU and disk I/O indexing
 directories that have no business being searchable — `node_modules`, Rust
 `target/`, `dist`/`build`, `__pycache__`, `.git`, caches, and friends.
 
 macOS Spotlight has **no native pattern/glob exclusion**. The only mechanism it
 honours is a `.metadata_never_index` marker file dropped *inside each directory*
 you want skipped. Maintaining those by hand across hundreds of churning build
-dirs is hopeless. This tool does it for you — and goes one step further: it
-**watches Spotlight itself**, and when indexing spikes it samples `fs_usage` to
-see exactly which directories are being hammered, classifies them, and excludes
-the junk in real time.
+dirs is hopeless. This tool does it for you — and **remembers** where it swept so
+it can re-sweep later as new junk dirs appear.
+
+It runs entirely as your user — **no root, no sudo**.
 
 > Why this exists: on a 128 GB machine that was bogging down under load, the
 > culprit wasn't RAM — it was Spotlight re-indexing ~900 build/dependency
-> directories (and 26k churning transcript files) over and over.
+> directories (and tens of thousands of churning files) over and over.
 
 ## What it does
 
-- **Sweep** — walks your roots, classifies every directory, and drops a
-  `.metadata_never_index` marker into each junk one. The walk *prunes*: it never
-  descends into `node_modules`/`target`, so it's fast.
-- **Watch** — a root LaunchDaemon that samples the CPU of Spotlight's processes
-  (`corespotlightd`, `mds_stores`, `mdworker*`). On a sustained spike it runs
-  `fs_usage` for a few seconds, finds the hottest directories, classifies them,
-  and excludes the junk — confined to your configured roots.
+- **Targeted sweep** — `sweep <dir>` walks a directory recursively, classifies
+  every subdirectory, and drops a `.metadata_never_index` marker into each junk
+  one. The walk *prunes*: it never descends into `node_modules`/`target`, so
+  it's fast.
+- **Remembers roots** — every path you sweep is recorded, so…
+- **Resweep** — `resweep` re-walks every remembered root to catch junk dirs
+  created since last time. Install the LaunchAgent and this runs on a schedule.
+- **Git-aware** — when a marker lands inside a git repo, the marker filename is
+  added to that repo's `.git/info/exclude`, so it never shows up in
+  `git status`. Your tracked `.gitignore` is never modified.
 - **Ledger** — every exclusion is recorded as JSONL so you can list and reverse
   them.
 
@@ -48,30 +51,33 @@ untouched. The markers only affect Spotlight — never git, builds, or your tool
 ```sh
 git clone https://github.com/ZachHandley/spotlightd-be-gone
 cd spotlightd-be-gone
-./install.sh        # builds, then `sudo` installs the LaunchDaemon
-```
+cargo build --release
 
-The daemon needs root because `fs_usage` (and `mds_stores`) require it.
+# one-shot, no install needed:
+./target/release/spotlightd-be-gone sweep ~/code
+
+# or install the scheduled resweep LaunchAgent (still no sudo):
+./install.sh
+```
 
 ## Usage
 
 ```sh
-spotlightd-be-gone status              # Spotlight index state + live CPU sample
-spotlightd-be-gone sweep --dry-run     # preview exclusions, write nothing
-spotlightd-be-gone sweep               # exclude now (one-shot)
-spotlightd-be-gone list                # every directory excluded so far
-spotlightd-be-gone unmark <dir>        # reverse one exclusion
-sudo spotlightd-be-gone install        # install + load the daemon
-sudo spotlightd-be-gone uninstall      # unload + remove the daemon
-
-tail -f /var/log/spotlightd-be-gone/watch.log
+spotlightd-be-gone sweep ~/code          # exclude junk under ~/code, remember it
+spotlightd-be-gone sweep --dry-run .     # preview, write nothing
+spotlightd-be-gone resweep               # re-sweep every remembered root
+spotlightd-be-gone status                # index state, remembered roots, counts
+spotlightd-be-gone list                  # every directory excluded so far
+spotlightd-be-gone unmark <dir>          # reverse one exclusion
+spotlightd-be-gone forget <root>         # stop re-sweeping a root
+spotlightd-be-gone install               # user LaunchAgent for scheduled resweep
+spotlightd-be-gone uninstall             # remove the LaunchAgent
 ```
 
-## Configuration
-
-`/etc/spotlightd-be-gone/config.toml` — see [`config.example.toml`](config.example.toml).
-Set `auto_apply = false` to run in monitor-only mode (logs what it *would*
-exclude without writing markers).
+State lives under `~/.local/state/spotlightd-be-gone/` (ledger + remembered
+roots); config at `~/.config/spotlightd-be-gone/config.toml`
+(see [`config.example.toml`](config.example.toml)). Set `auto_apply = false`
+to make every command preview-only.
 
 ## Undoing everything
 
@@ -82,7 +88,8 @@ spotlightd-be-gone list | awk '{print $1}' | xargs -I{} spotlightd-be-gone unmar
 ```
 
 or just delete `.metadata_never_index` files yourself — nothing else depends on
-them.
+them. The `.git/info/exclude` entries are harmless to leave, or remove the
+`.metadata_never_index` line by hand.
 
 ## License
 

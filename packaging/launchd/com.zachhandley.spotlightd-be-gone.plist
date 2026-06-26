@@ -1,4 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Reference copy of the user LaunchAgent that `spotlightd-be-gone install`
+  generates. The real one is written to ~/Library/LaunchAgents/ with the
+  invoking user's absolute paths substituted in. No root required.
+-->
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
@@ -6,25 +11,22 @@
     <string>com.zachhandley.spotlightd-be-gone</string>
     <key>ProgramArguments</key>
     <array>
-        <string>/usr/local/bin/spotlightd-be-gone</string>
-        <string>watch</string>
+        <string>/Users/youruser/.local/bin/spotlightd-be-gone</string>
+        <string>resweep</string>
         <string>--config</string>
-        <string>/etc/spotlightd-be-gone/config.toml</string>
+        <string>/Users/youruser/.config/spotlightd-be-gone/config.toml</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
-    <key>KeepAlive</key>
-    <dict>
-        <key>SuccessfulExit</key>
-        <false/>
-    </dict>
-    <key>ThrottleInterval</key>
-    <integer>10</integer>
+    <key>StartInterval</key>
+    <integer>21600</integer>
     <key>ProcessType</key>
     <string>Background</string>
+    <key>LowPriorityIO</key>
+    <true/>
     <key>StandardOutPath</key>
-    <string>/var/log/spotlightd-be-gone/watch.log</string>
+    <string>/Users/youruser/.local/state/spotlightd-be-gone/resweep.log</string>
     <key>StandardErrorPath</key>
-    <string>/var/log/spotlightd-be-gone/watch.err.log</string>
+    <string>/Users/youruser/.local/state/spotlightd-be-gone/resweep.log</string>
 </dict>
 </plist>

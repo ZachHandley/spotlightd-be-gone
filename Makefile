@@ -23,10 +23,10 @@ ci: fmt-check clippy test
 	@echo "ci: all green"
 
 install: release
-	sudo ./target/release/spotlightd-be-gone install
+	./target/release/spotlightd-be-gone install
 
 uninstall:
-	sudo ./target/release/spotlightd-be-gone uninstall || true
+	./target/release/spotlightd-be-gone uninstall || true
 
 clean:
 	cargo clean

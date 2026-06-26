@@ -1,4 +1,4 @@
-//! Installing and removing the root LaunchDaemon.
+//! Installing and removing the user-level `resweep` LaunchAgent (no root).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -6,29 +6,26 @@ use std::process::Command;
 
 use anyhow::{Context, Result, bail};
 
-use crate::config::Config;
+use crate::config::{self, Config};
 
 /// launchd label / reverse-DNS identifier.
 pub const LABEL: &str = "com.zachhandley.spotlightd-be-gone";
-/// Where the binary is installed.
-pub const BIN_DEST: &str = "/usr/local/bin/spotlightd-be-gone";
-/// Where logs are written.
-pub const LOG_DIR: &str = "/var/log/spotlightd-be-gone";
 
-fn plist_path() -> PathBuf {
-    PathBuf::from(format!("/Library/LaunchDaemons/{LABEL}.plist"))
+fn bin_dest() -> PathBuf {
+    config::home().join(".local/bin/spotlightd-be-gone")
 }
 
-fn require_root() -> Result<()> {
-    if !nix::unistd::geteuid().is_root() {
-        bail!("this command must run as root; re-run with sudo");
-    }
-    Ok(())
+fn agent_plist_path() -> PathBuf {
+    config::home().join(format!("Library/LaunchAgents/{LABEL}.plist"))
 }
 
-/// Generate the LaunchDaemon plist XML.
+fn log_path() -> PathBuf {
+    config::state_dir().join("resweep.log")
+}
+
+/// Generate the LaunchAgent plist XML.
 #[must_use]
-pub fn plist_xml(bin: &str, config: &str) -> String {
+pub fn plist_xml(bin: &str, config_path: &str, interval_secs: u64, log: &str) -> String {
     format!(
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -39,73 +36,90 @@ pub fn plist_xml(bin: &str, config: &str) -> String {
     <key>ProgramArguments</key>
     <array>
         <string>{bin}</string>
-        <string>watch</string>
+        <string>resweep</string>
         <string>--config</string>
-        <string>{config}</string>
+        <string>{config_path}</string>
     </array>
     <key>RunAtLoad</key>
     <true/>
-    <key>KeepAlive</key>
-    <dict>
-        <key>SuccessfulExit</key>
-        <false/>
-    </dict>
-    <key>ThrottleInterval</key>
-    <integer>10</integer>
+    <key>StartInterval</key>
+    <integer>{interval_secs}</integer>
     <key>ProcessType</key>
     <string>Background</string>
+    <key>LowPriorityIO</key>
+    <true/>
     <key>StandardOutPath</key>
-    <string>{LOG_DIR}/watch.log</string>
+    <string>{log}</string>
     <key>StandardErrorPath</key>
-    <string>{LOG_DIR}/watch.err.log</string>
+    <string>{log}</string>
 </dict>
 </plist>
 "#
     )
 }
 
-/// Install the binary, default config, log dir, and LaunchDaemon, then load it.
+/// Install the binary into `~/.local/bin`, write a default config if absent,
+/// install the LaunchAgent, and load it. All user-level — no sudo.
 pub fn install(config_path: &Path) -> Result<()> {
-    require_root()?;
+    let cfg = Config::load(config_path)?;
 
-    // 1. Copy the running binary into place.
+    // 1. Copy the running binary into ~/.local/bin.
     let current = std::env::current_exe().context("locating current executable")?;
-    fs::create_dir_all("/usr/local/bin").ok();
-    fs::copy(&current, BIN_DEST)
-        .with_context(|| format!("copying {} -> {BIN_DEST}", current.display()))?;
+    let dest = bin_dest();
+    if let Some(parent) = dest.parent() {
+        fs::create_dir_all(parent).context("creating ~/.local/bin")?;
+    }
+    // Skip the self-copy if we're already running from the destination.
+    if current != dest {
+        fs::copy(&current, &dest)
+            .with_context(|| format!("copying {} -> {}", current.display(), dest.display()))?;
+    }
 
-    // 2. Ensure runtime directories exist.
-    fs::create_dir_all(LOG_DIR).context("creating log dir")?;
+    // 2. Ensure state + log + config dirs exist.
+    fs::create_dir_all(config::state_dir()).context("creating state dir")?;
     if let Some(parent) = config_path.parent() {
         fs::create_dir_all(parent).context("creating config dir")?;
     }
-    fs::create_dir_all("/var/lib/spotlightd-be-gone").context("creating state dir")?;
 
     // 3. Write a default config if none exists (never clobber a user's).
     if !config_path.exists() {
-        let cfg = Config::default();
-        fs::write(config_path, cfg.to_toml()?)
+        fs::write(config_path, Config::default().to_toml()?)
             .with_context(|| format!("writing default config {}", config_path.display()))?;
     }
 
-    // 4. Write the plist.
-    let plist = plist_path();
-    fs::write(&plist, plist_xml(BIN_DEST, &config_path.to_string_lossy()))
-        .with_context(|| format!("writing {}", plist.display()))?;
+    // 4. Write the LaunchAgent plist.
+    let plist = agent_plist_path();
+    if let Some(parent) = plist.parent() {
+        fs::create_dir_all(parent).context("creating LaunchAgents dir")?;
+    }
+    fs::write(
+        &plist,
+        plist_xml(
+            &dest.to_string_lossy(),
+            &config_path.to_string_lossy(),
+            cfg.sweep_interval_secs,
+            &log_path().to_string_lossy(),
+        ),
+    )
+    .with_context(|| format!("writing {}", plist.display()))?;
 
-    // 5. Load it (bootstrap; fall back to legacy load).
+    // 5. Load it.
     load(&plist)?;
-    println!("installed and loaded {LABEL}");
-    println!("  binary : {BIN_DEST}");
-    println!("  config : {}", config_path.display());
-    println!("  logs   : {LOG_DIR}/watch.log");
+
+    println!("installed and loaded {LABEL} (user agent — no root)");
+    println!("  binary  : {}", dest.display());
+    println!("  config  : {}", config_path.display());
+    println!("  log     : {}", log_path().display());
+    println!(
+        "  resweep : every {}h via launchd",
+        cfg.sweep_interval_secs / 3600
+    );
     Ok(())
 }
 
-/// Unload and remove the LaunchDaemon (leaves binary, config, and markers).
+/// Unload and remove the LaunchAgent (leaves the binary, config, and markers).
 pub fn uninstall() -> Result<()> {
-    require_root()?;
-    let plist = plist_path();
+    let plist = agent_plist_path();
     if plist.exists() {
         unload(&plist);
         fs::remove_file(&plist).with_context(|| format!("removing {}", plist.display()))?;
@@ -115,14 +129,21 @@ pub fn uninstall() -> Result<()> {
     Ok(())
 }
 
+fn current_uid() -> Option<String> {
+    let out = Command::new("id").arg("-u").output().ok()?;
+    Some(String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
 fn load(plist: &Path) -> Result<()> {
-    let boot = Command::new("launchctl")
-        .arg("bootstrap")
-        .arg("system")
-        .arg(plist)
-        .status();
-    if matches!(boot, Ok(s) if s.success()) {
-        return Ok(());
+    if let Some(uid) = current_uid() {
+        let boot = Command::new("launchctl")
+            .arg("bootstrap")
+            .arg(format!("gui/{uid}"))
+            .arg(plist)
+            .status();
+        if matches!(boot, Ok(s) if s.success()) {
+            return Ok(());
+        }
     }
     let legacy = Command::new("launchctl")
         .arg("load")
@@ -137,10 +158,12 @@ fn load(plist: &Path) -> Result<()> {
 }
 
 fn unload(plist: &Path) {
-    let _ = Command::new("launchctl")
-        .arg("bootout")
-        .arg(format!("system/{LABEL}"))
-        .status();
+    if let Some(uid) = current_uid() {
+        let _ = Command::new("launchctl")
+            .arg("bootout")
+            .arg(format!("gui/{uid}/{LABEL}"))
+            .status();
+    }
     let _ = Command::new("launchctl")
         .arg("unload")
         .arg("-w")

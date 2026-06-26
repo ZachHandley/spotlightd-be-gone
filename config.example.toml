@@ -1,34 +1,25 @@
 # spotlightd-be-gone configuration.
 #
-# Installed location: /etc/spotlightd-be-gone/config.toml
-# If this file is absent, the daemon falls back to these same defaults with
-# `roots` set to the invoking user's $HOME.
+# Default location: ~/.config/spotlightd-be-gone/config.toml
+# If this file is absent, these same defaults are used, with `roots` set to the
+# invoking user's $HOME and state under ~/.local/state/spotlightd-be-gone/.
+# Nothing here requires root.
 
-# Directories to sweep, and the boundary that fs_usage-driven exclusions are
-# confined to. Anything Spotlight touches outside these roots is left alone.
+# Default roots used by `sweep` with no path arguments (and no remembered roots
+# yet), and by `resweep` if nothing has been remembered.
 roots = ["/Users/youruser"]
 
-# When false, the daemon only logs what it WOULD exclude (monitor mode).
+# When false, commands only report what they WOULD exclude (write nothing).
 auto_apply = true
 
-# Aggregate Spotlight CPU percent (summed across corespotlightd/mds*/mdworker*)
-# that triggers a short fs_usage sample.
-cpu_threshold = 40.0
-
-# Seconds between CPU samples in the watch loop.
-poll_secs = 5
-
-# How long to run fs_usage once a spike is detected.
-sample_secs = 3
-
-# The spike must persist this many seconds before sampling.
-sustain_secs = 5
-
-# Seconds between proactive full sweeps (default 6h).
+# Interval the scheduled `resweep` LaunchAgent runs at, in seconds (default 6h).
 sweep_interval_secs = 21600
 
-# Where exclusions are recorded (append-only JSONL).
-ledger_path = "/var/lib/spotlightd-be-gone/ledger.jsonl"
+# Append-only JSONL ledger of every exclusion.
+ledger_path = "/Users/youruser/.local/state/spotlightd-be-gone/ledger.jsonl"
+
+# JSON registry of remembered sweep roots (what `resweep` re-walks).
+roots_path = "/Users/youruser/.local/state/spotlightd-be-gone/roots.json"
 
 # Directories worth excluding. These supplement the built-in structural
 # heuristics (node_modules, target, dist, build, __pycache__, .git, Caches, …);
