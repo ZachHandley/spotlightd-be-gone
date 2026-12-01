@@ -36,7 +36,7 @@ pub struct Config {
     pub roots: Vec<PathBuf>,
     /// If false, only report what would be excluded (write nothing).
     pub auto_apply: bool,
-    /// Interval the scheduled `resweep` LaunchAgent runs at (seconds).
+    /// Interval the scheduled `resweep` `LaunchAgent` runs at (seconds).
     pub sweep_interval_secs: u64,
     /// Directories worth excluding (glob patterns) on top of the structural
     /// heuristics.
@@ -133,5 +133,22 @@ mod tests {
         let back: Config = toml::from_str(&text).unwrap();
         assert_eq!(back.junk_globs, c.junk_globs);
         assert_eq!(back.sweep_interval_secs, c.sweep_interval_secs);
+    }
+
+    #[test]
+    fn load_missing_and_invalid() {
+        let dir = std::env::temp_dir().join(format!("sbg-cfg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let missing = dir.join("nope.toml");
+        let defaults = Config::load(&missing).unwrap();
+        assert_eq!(defaults.auto_apply, Config::default().auto_apply);
+
+        let bad = dir.join("bad.toml");
+        std::fs::write(&bad, "not = [valid").unwrap();
+        assert!(Config::load(&bad).is_err());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

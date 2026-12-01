@@ -82,3 +82,82 @@ pub fn unmark(dir: &Path, ledger: &Ledger) -> Result<bool> {
     })?;
     Ok(true)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    use sbg_core::{Classification, Verdict};
+    use tempfile::TempDir;
+
+    fn verdict() -> Verdict {
+        Verdict {
+            class: Classification::Build,
+            reason: "test".into(),
+        }
+    }
+
+    #[test]
+    fn would_mark_when_not_apply() {
+        let base = TempDir::new().unwrap();
+        fs::create_dir_all(base.path().join("junk")).unwrap();
+        let ledger = Ledger::new(base.path().join("ledger.jsonl"));
+        let dir = base.path().join("junk");
+
+        assert_eq!(
+            mark(&dir, &verdict(), "sweep", &ledger, false).unwrap(),
+            Outcome::WouldMark
+        );
+        assert!(!marker_path(&dir).exists());
+        assert!(ledger.read_all().unwrap().is_empty());
+    }
+
+    #[test]
+    fn marked_creates_file_and_ledger() {
+        let base = TempDir::new().unwrap();
+        fs::create_dir_all(base.path().join("junk")).unwrap();
+        let ledger = Ledger::new(base.path().join("ledger.jsonl"));
+        let dir = base.path().join("junk");
+
+        assert_eq!(
+            mark(&dir, &verdict(), "sweep", &ledger, true).unwrap(),
+            Outcome::Marked
+        );
+        assert!(marker_path(&dir).exists());
+        assert_eq!(ledger.read_all().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn already_marked_is_idempotent() {
+        let base = TempDir::new().unwrap();
+        fs::create_dir_all(base.path().join("junk")).unwrap();
+        let ledger = Ledger::new(base.path().join("ledger.jsonl"));
+        let dir = base.path().join("junk");
+
+        assert_eq!(
+            mark(&dir, &verdict(), "sweep", &ledger, true).unwrap(),
+            Outcome::Marked
+        );
+        assert_eq!(
+            mark(&dir, &verdict(), "sweep", &ledger, true).unwrap(),
+            Outcome::AlreadyMarked
+        );
+        assert_eq!(ledger.read_all().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn unmark_removes_and_records() {
+        let base = TempDir::new().unwrap();
+        fs::create_dir_all(base.path().join("junk")).unwrap();
+        let ledger = Ledger::new(base.path().join("ledger.jsonl"));
+        let dir = base.path().join("junk");
+
+        mark(&dir, &verdict(), "sweep", &ledger, true).unwrap();
+        assert!(unmark(&dir, &ledger).unwrap());
+        assert!(!marker_path(&dir).exists());
+        let entries = ledger.read_all().unwrap();
+        assert_eq!(entries.len(), 2);
+        assert_eq!(entries[1].source, "unmark");
+    }
+}

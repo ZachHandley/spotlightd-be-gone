@@ -121,4 +121,18 @@ mod tests {
         assert!(r.remove(Path::new("/a")));
         assert!(r.is_empty());
     }
+
+    #[test]
+    fn load_empty_file() {
+        let dir = std::env::temp_dir().join(format!("sbg-roots-empty-{}", std::process::id()));
+        let path = dir.join("roots.json");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(&path, "   \n").unwrap();
+
+        let r = RootRegistry::load(&path).unwrap();
+        assert!(r.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

@@ -206,4 +206,10 @@ mod tests {
         assert_eq!(v.class, Classification::Unknown);
         assert!(!v.class.should_noindex());
     }
+
+    #[test]
+    fn tmp_and_var_folders() {
+        assert_eq!(verdict("/Users/zach/proj/tmp").class, Classification::Tmp);
+        assert_eq!(verdict("/var/folders/zz/abc/T").class, Classification::Tmp);
+    }
 }

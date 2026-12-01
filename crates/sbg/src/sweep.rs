@@ -76,4 +76,45 @@ mod tests {
 
         let _ = fs::remove_dir_all(&base);
     }
+
+    #[test]
+    fn protected_not_descended() {
+        let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("sbg-sweep-protect-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("proj/secret/node_modules")).unwrap();
+        fs::create_dir_all(base.join("proj/src")).unwrap();
+
+        let rules = Rules::new(&["**/node_modules".into()], &["**/secret/**".into()]).unwrap();
+        let hits = collect(&base, &rules);
+        assert!(hits.is_empty());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn skips_symlink_dirs() {
+        use std::os::unix::fs::symlink;
+
+        let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join("target")
+            .join(format!("sbg-sweep-symlink-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join("real/node_modules")).unwrap();
+        fs::create_dir_all(base.join("proj")).unwrap();
+        symlink(base.join("real/node_modules"), base.join("proj/link_nm")).unwrap();
+
+        let rules = Rules::new(&["**/node_modules".into()], &[]).unwrap();
+        let hits = collect(&base, &rules);
+        let paths: Vec<_> = hits
+            .iter()
+            .map(|h| h.dir.file_name().unwrap().to_string_lossy().to_string())
+            .collect();
+        assert!(paths.contains(&"node_modules".to_string()));
+        assert!(!paths.iter().any(|p| p == "link_nm"));
+
+        let _ = fs::remove_dir_all(&base);
+    }
 }
