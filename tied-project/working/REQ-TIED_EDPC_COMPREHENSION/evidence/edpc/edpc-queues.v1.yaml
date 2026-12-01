@@ -1,0 +1,46 @@
+schema_version: edpc-queues.v1
+request_token: REQ-TIED_EDPC_COMPREHENSION
+revision: queues-rev-2
+queues:
+  question:
+    description: Client questions plus questions EDPC discovers during investigation.
+    items:
+      - id: Q-001
+        text: Should product behavior be captured as REQ-SBG-* in tied-project?
+      - id: Q-002
+        text: Is rustc 1.96 mandatory for all contributors (rust-toolchain.toml)?
+  evidence_gap:
+    description: Missing logs, tests, inaccessible systems, or unverifiable assumptions.
+    items:
+      - id: EG-001
+        text: No git revision for baseline lock
+      - id: EG-002
+        text: No tied_verify receipt for product behavior
+      - id: EG-003
+        text: No Rust source-graph MCP index (TS-oriented tool)
+  hypothesis:
+    description: Alternative explanations for noteworthy behavior or anomalies.
+    items:
+      - id: H-001
+        text: Archive download lacks .git; install path may differ from upstream GitHub
+  finding:
+    description: Confirmed problems, possible risks, inconsistencies, and positive characteristics.
+    items:
+      - id: F-001
+        text: Clean sbg vs sbg-core module boundary with pure classify core
+      - id: F-002
+        text: Default protect_globs shield Documents and Desktop
+      - id: F-003
+        text: MSRV 1.96 stricter than common Homebrew rustc on dev machine
+      - id: F-004
+        text: cargo test --workspace 19/19 passed on rustup 1.96.0 (2026-12-01)
+  action:
+    description: Approved follow-up work, investigations, recommendations, and decisions.
+    items:
+      - id: A-001
+        text: "DONE: cargo test --workspace on Rust 1.96.0 (see cargo-test-workspace-receipt.v1.json)"
+        status: completed
+      - id: A-002
+        text: "@workflow-visualization for docs/spotlightd-be-gone-workflows.md"
+      - id: A-003
+        text: Brownfield intent matrix if promoting README claims to REQ-SBG-*

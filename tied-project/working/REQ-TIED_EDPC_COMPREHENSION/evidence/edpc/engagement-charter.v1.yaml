@@ -1,0 +1,22 @@
+schema_version: engagement-charter.v1
+request_token: REQ-TIED_EDPC_COMPREHENSION
+engagement_pattern: meta_hub
+target_repository_root: /Users/fareed/Documents/dev/rust/spotlightd-be-gone-main
+hub_path: tied-project/
+bounded_path: tied-project,crates,Cargo.toml,README.md,config.example.toml,install.sh,rust-toolchain.toml
+baseline_revision: no-git:697b62048777
+production_touch: none
+investigation_question: >-
+  What does spotlightd-be-gone implement (classification, sweep, markers, scheduling),
+  and what is the maturity of TIED traceability versus linked methodology bulk?
+sponsor_note: >-
+  Pilot EDPC static pass; rustc 1.96 MSRV noted; no git baseline in workspace.
+workflows_planned:
+  - A
+  - B
+  - C
+  - F
+  - H
+critical_outcomes:
+  - Sponsor can navigate modules and CLI flows without reading all of tied-bundle/
+  - Gaps for verify-grade claims are explicit in publish manifest

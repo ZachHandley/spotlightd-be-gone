@@ -1,0 +1,11 @@
+dae:
+  crap_threshold: 30
+identity:
+  routing: "marker_only"
+jev:
+  plan_skills: true
+schema: "tied-project-config.v1"
+verification:
+  isolated_runner: true
+yaml:
+  scalar_style: "wrapped"

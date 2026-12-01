@@ -1,0 +1,11 @@
+schema_version: evidence-access-matrix.v1
+request_token: REQ-TIED_EDPC_COMPREHENSION
+evidence_access_tier: source_static
+production_touch: none
+charter_path: tied-project/working/REQ-TIED_EDPC_COMPREHENSION/evidence/edpc/engagement-charter.v1.yaml
+access_matrix_path: tied-project/working/REQ-TIED_EDPC_COMPREHENSION/evidence/edpc/evidence-access-matrix.v1.yaml
+capabilities:
+  compile: false
+  test: false
+  execute: false
+  source_write: false

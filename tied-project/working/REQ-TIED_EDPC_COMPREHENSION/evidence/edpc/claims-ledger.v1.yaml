@@ -1,0 +1,51 @@
+schema_version: claims-ledger.v1
+request_token: REQ-TIED_EDPC_COMPREHENSION
+revision: claims-rev-2
+claims:
+  - claim_id: CL-SBG-001
+    claim_class: Declared
+    statement: >-
+      The tool excludes junk directories from Spotlight by placing
+      .metadata_never_index, without requiring root.
+    evidence_ids: [README.md]
+    limitations: README only; not runtime-observed on this host
+  - claim_id: CL-SBG-002
+    claim_class: Derived
+    statement: >-
+      Sweep walks prune into excludable directories (node_modules, target, etc.)
+      and do not follow symlinks.
+    evidence_ids: [crates/sbg/src/sweep.rs]
+  - claim_id: CL-SBG-003
+    claim_class: Derived
+    statement: >-
+      Classification applies protect globs first, then structural heuristics,
+      then configured junk globs.
+    evidence_ids: [crates/sbg-core/src/classify.rs]
+  - claim_id: CL-SBG-004
+    claim_class: Derived
+    statement: >-
+      sbg-core holds unit tests for classify, rules, ledger, and roots;
+      sbg adds sweep/config/gitignore tests.
+    evidence_ids: [crates/sbg-core/src, crates/sbg/src]
+  - claim_id: CL-SBG-005
+    claim_class: Observed
+    statement: >-
+      cargo test --workspace passes on rustc 1.96.0 (19 unit tests: 14 sbg-core,
+      5 sbg; exit 0).
+    evidence_ids:
+      - tied-bundle/working/REQ-TIED_EDPC_COMPREHENSION/evidence/cargo-test-workspace-receipt.v1.json
+    limitations: >-
+      Observed on 2026-12-01 for this workspace snapshot; not tied_verify;
+      default Homebrew cargo still reports rustc 1.93.1 unless rustup PATH wins
+    verification_method: cargo test --workspace
+    time_window: "2026-12-01"
+  - claim_id: CL-TIED-001
+    claim_class: Declared
+    statement: tied-project requirements and implementation-decisions indexes are empty.
+    evidence_ids: [tied-project/requirements.yaml, tied-project/implementation-decisions.yaml]
+  - claim_id: CL-TIED-002
+    claim_class: Derived
+    statement: >-
+      Linked TIED store provides methodology under tied-bundle/; MCP base_path
+      resolves to this repo tied-project/.
+    evidence_ids: [tied-project/project-identity.v1.yaml]

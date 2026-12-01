@@ -1,0 +1,12 @@
+{
+  "schema_version": "edpc-publish-manifest.v1",
+  "tier": "source_static",
+  "gaps": [
+    "comprehension:req_implementation_status_requires_tied_verify",
+    "evidence_gap:CL-SBG-005:Observed"
+  ],
+  "receipt_refs": {
+    "cargo_test_v1": "tied-bundle/working/REQ-TIED_EDPC_COMPREHENSION/evidence/cargo-test-workspace-receipt.v1.json",
+    "inventory_v1": "tied-bundle/working/REQ-TIED_EDPC_COMPREHENSION/evidence/inventory.v1.json"
+  }
+}

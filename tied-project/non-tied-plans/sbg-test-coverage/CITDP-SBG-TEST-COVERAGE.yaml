@@ -1,0 +1,23 @@
+# Draft CITDP — non-TIED plan track only (not tied-project/citdp/)
+schema_version: citdp.v1
+title: "Increase automated test coverage for spotlightd-be-gone"
+slug: sbg-test-coverage
+tied_tokens_new: []
+scope:
+  product_roots:
+    - crates/sbg
+    - crates/sbg-core
+  excludes:
+    - tied-bundle/
+    - install.sh
+intent: >-
+  Extract orchestration from the binary crate, then add unit, composition,
+  and macOS E2E tests without TIED REQ authoring.
+acceptance:
+  - rustc 1.96 cargo test --workspace passes
+  - no launchctl or Spotlight assertions in CI tests
+  - main.rs remains CLI-only entry
+risks:
+  - id: R-001
+    text: Lib extract could break bin if main.rs dispatch drifts
+    mitigation: run existing 19 tests after phase 1 before new RED tests

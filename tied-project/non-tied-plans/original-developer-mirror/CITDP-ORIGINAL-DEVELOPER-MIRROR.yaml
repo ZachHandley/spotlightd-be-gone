@@ -1,0 +1,27 @@
+# Draft CITDP — non-TIED plan track only (not tied-project/citdp/)
+schema_version: citdp.v1
+title: "Developer mirror document for spotlightd-be-gone original author"
+slug: original-developer-mirror
+tied_tokens_new: []
+scope:
+  product_roots:
+    - docs/
+    - README.md
+  excludes:
+    - tied-bundle/
+    - crates/
+intent: >-
+  Author a single maintainer-facing document with visualizations that explain
+  the full product, Layer A redesign history, Layer B test/TIED follow-on,
+  and a gentle TIED mirror interpretation without product REQ authoring.
+acceptance:
+  - docs/DEVELOPER_MIRROR.md exists with six Mermaid figures per PLAN.md
+  - README links to the mirror doc
+  - test-strategy.md gates G-001 through G-009 pass
+risks:
+  - id: R-001
+    text: Git diff drift if product commits land before build
+    mitigation: re-run G-003/G-004 during build verification
+  - id: R-002
+    text: EDPC report still says 19 tests
+    mitigation: G-006; cite 40/40 from close-out handoff not stale EDPC JSON

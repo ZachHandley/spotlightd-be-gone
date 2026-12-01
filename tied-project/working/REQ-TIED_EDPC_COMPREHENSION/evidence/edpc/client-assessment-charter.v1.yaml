@@ -1,0 +1,25 @@
+schema_version: edpc-client-assessment-charter.v1
+evidence_access_tier: source_static
+baseline_revision: no-git:697b62048777
+refresh_gap: documented
+domains:
+  - { domain_id: 1, status: sampled, rationale: "Purpose from README — CL-SBG-001" }
+  - { domain_id: 2, status: investigated, rationale: "Implementation — crates walk" }
+  - { domain_id: 3, status: investigated, rationale: "Structure classify/sweep/marker" }
+  - { domain_id: 4, status: deferred, rationale: "Deployment — launchd not executed" }
+  - { domain_id: 5, status: sampled, rationale: "Usage CLI surface from main.rs" }
+  - { domain_id: 6, status: deferred, rationale: "Effects — no Spotlight observe" }
+  - { domain_id: 7, status: deferred, rationale: "Failure ops — workflow D skipped" }
+  - { domain_id: 8, status: sampled, rationale: "Evolution — no git history" }
+  - { domain_id: 9, status: investigated, rationale: "Quality — tests in source only" }
+  - { domain_id: 10, status: deferred, rationale: "Confidence — CL-SBG-005 Unknown" }
+  - { domain_id: 11, status: investigated, rationale: "Config/state paths" }
+  - { domain_id: 12, status: deferred, rationale: "CI/CD — none in product roots" }
+  - { domain_id: 13, status: deferred, rationale: "Telemetry — none" }
+  - { domain_id: 14, status: excluded, rationale: "Cost — N/A user CLI" }
+  - { domain_id: 15, status: sampled, rationale: "Security — user-level only" }
+  - { domain_id: 16, status: investigated, rationale: "Dependencies — Cargo workspace" }
+  - { domain_id: 17, status: investigated, rationale: "TIED hub — CL-TIED-*" }
+  - { domain_id: 18, status: sampled, rationale: "Methodology bulk vs product LOC" }
+  - { domain_id: 19, status: sampled, rationale: "Queues EG/Q documented" }
+  - { domain_id: 20, status: consultant_required, rationale: "Prioritize REQ authoring vs ship" }

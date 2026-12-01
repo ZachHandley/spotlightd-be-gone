@@ -1,0 +1,20 @@
+schema_version: scm-snapshot-shell.v1
+request_token: REQ-TIED_EDPC_COMPREHENSION
+baseline_revision: no-git:697b62048777
+tier: source_static
+minimum_fields:
+  request_token: REQ-TIED_EDPC_COMPREHENSION
+  baseline_revision: no-git:697b62048777
+  tier: source_static
+receipt_refs:
+  inventory_v1: tied-bundle/working/REQ-TIED_EDPC_COMPREHENSION/evidence/inventory.v1.json
+  cargo_test_v1: tied-bundle/working/REQ-TIED_EDPC_COMPREHENSION/evidence/cargo-test-workspace-receipt.v1.json
+components:
+  - id: sbg-cli
+    path: crates/sbg
+    role: macOS integration and CLI
+  - id: sbg-core
+    path: crates/sbg-core
+    role: pure classification and persistence primitives
+entry_points:
+  - crates/sbg/src/main.rs

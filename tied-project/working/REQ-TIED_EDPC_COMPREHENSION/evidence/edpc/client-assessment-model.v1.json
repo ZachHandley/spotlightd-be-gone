@@ -1,0 +1,16 @@
+{
+  "schema_version": "client-assessment-model.v1",
+  "baseline_revision": "no-git:697b62048777",
+  "tier": "source_static",
+  "publish_gaps": [
+    "comprehension:req_implementation_status_requires_tied_verify"
+  ],
+  "receipt_refs": {
+    "inventory_v1": "tied-bundle/working/REQ-TIED_EDPC_COMPREHENSION/evidence/inventory.v1.json"
+  },
+  "coverage_measures": {
+    "domain_count": 20,
+    "finding_count": 8,
+    "gap_count": 1
+  }
+}

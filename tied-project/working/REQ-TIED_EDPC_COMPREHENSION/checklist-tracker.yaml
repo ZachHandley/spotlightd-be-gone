@@ -1,0 +1,11 @@
+# Per-request tracker fragment — EDPC pilot (not full CITDP)
+request_token: REQ-TIED_EDPC_COMPREHENSION
+brownfield_intent_elevation:
+  mode: pilot
+  engagement: edpc_full
+edpc_engagement:
+  evidence_access_tier: source_static
+  production_touch: none
+  target_repository_root: /Users/fareed/Documents/dev/rust/spotlightd-be-gone-main
+  charter_path: tied-project/working/REQ-TIED_EDPC_COMPREHENSION/evidence/edpc/engagement-charter.v1.yaml
+  access_matrix_path: tied-project/working/REQ-TIED_EDPC_COMPREHENSION/evidence/edpc/evidence-access-matrix.v1.yaml
