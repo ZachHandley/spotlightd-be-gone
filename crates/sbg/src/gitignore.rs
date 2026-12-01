@@ -9,8 +9,9 @@ use anyhow::{Context, Result};
 use sbg_core::MARKER_NAME;
 
 /// Find the git repository directory (`.git`) that contains `start`, resolving
-/// the `gitdir:` indirection used by worktrees and submodules. Returns the
-/// actual git directory, or `None` if `start` is not inside a repo.
+/// the `gitdir:` indirection used by worktrees and submodules.
+///
+/// Returns the actual git directory, or `None` if `start` is not inside a repo.
 #[must_use]
 pub fn git_dir_for(start: &Path) -> Option<PathBuf> {
     for ancestor in start.ancestors() {
@@ -106,5 +107,31 @@ mod tests {
         assert_eq!(resolved, real_git);
 
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn ensure_excluded_idempotent() {
+        let base = std::env::temp_dir().join(format!("sbg-git-idem-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&base);
+        fs::create_dir_all(base.join(".git/info")).unwrap();
+        fs::write(base.join(".git/info/exclude"), "").unwrap();
+        let marked = base.join("pkg");
+
+        let p1 = ensure_excluded(&marked).unwrap().expect("exclude path");
+        let p2 = ensure_excluded(&marked).unwrap().expect("exclude path");
+        assert_eq!(p1, p2);
+        let text = fs::read_to_string(p1).unwrap();
+        assert_eq!(text.matches(MARKER_NAME).count(), 1);
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn ensure_excluded_none_outside_repo() {
+        let dir = std::env::temp_dir().join(format!("sbg-nogit-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        assert!(ensure_excluded(&dir).unwrap().is_none());
+        let _ = fs::remove_dir_all(&dir);
     }
 }

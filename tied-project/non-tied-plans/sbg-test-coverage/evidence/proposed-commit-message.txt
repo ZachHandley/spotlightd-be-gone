@@ -1,0 +1,22 @@
+Staging map (non-tied-close sbg-test-coverage):
+- crates/sbg-core/src/classify.rs
+- crates/sbg-core/src/ledger.rs
+- crates/sbg-core/src/roots.rs
+- crates/sbg/Cargo.toml
+- crates/sbg/src/lib.rs
+- crates/sbg/src/orchestration.rs
+- crates/sbg/src/main.rs
+- crates/sbg/src/marker.rs
+- crates/sbg/src/config.rs
+- crates/sbg/src/sweep.rs
+- crates/sbg/src/install.rs
+- crates/sbg/src/gitignore.rs
+- crates/sbg/tests/
+- Cargo.lock
+- tied-project/non-tied-plans/sbg-test-coverage/
+
+Proposed message:
+test(sbg): extract orchestration and broaden coverage
+
+Add lib + orchestration module, unit/composition/E2E tests
+per non-tied-plan sbg-test-coverage (40 passing on rustc 1.96).

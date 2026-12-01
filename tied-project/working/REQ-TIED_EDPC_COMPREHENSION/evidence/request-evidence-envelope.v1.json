@@ -1,0 +1,46 @@
+{
+  "artifacts": [
+    {
+      "content_hash": "sha256:d333d45fd05649b5aaf25b9cca1b67c480dd69e74261f7f32a2884486f289ec8",
+      "kind": "unknown",
+      "path": "tied-bundle/working/REQ-TIED_EDPC_COMPREHENSION/evidence/inventory.v1.json",
+      "phase": "pre_implementation",
+      "proof_boundaries": [
+        "read-only-tied-yaml",
+        "static-walk-limits"
+      ],
+      "schema_version": "inventory.v1",
+      "status": "present"
+    }
+  ],
+  "cross_links": {
+    "citdp_path": null,
+    "evidence_chain_profile_path": null,
+    "tracker_hash": null,
+    "tracker_path": null
+  },
+  "envelope_meta": {
+    "generated_at": "2026-12-01T19:48:59.809Z",
+    "generator": "request_evidence_envelope_patch",
+    "revision": 1
+  },
+  "gaps": [
+    {
+      "artifact_kind": "evidence_chain_profile",
+      "code": "expected_artifact_missing",
+      "detail": "Integrated depth expects evidence-chain-profile artifact",
+      "phase": null,
+      "severity": "error",
+      "source": "profile-cross-link"
+    }
+  ],
+  "identity": {
+    "depth_tier": "integrated",
+    "gate_policy": "advisory",
+    "methodology_snapshot_id": "4.3.0",
+    "project_id": "48e044a089c88ce7",
+    "request_token": "REQ-TIED_EDPC_COMPREHENSION"
+  },
+  "runs": [],
+  "schema_version": "request-evidence-envelope.v1"
+}

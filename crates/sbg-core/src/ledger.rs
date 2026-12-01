@@ -120,4 +120,25 @@ mod tests {
 
         let _ = fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn skips_corrupt_line_and_blanks() {
+        let dir = std::env::temp_dir().join(format!("sbg-ledger-corrupt-{}", std::process::id()));
+        let path = dir.join("ledger.jsonl");
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(
+            &path,
+            "{\"path\":\"/a\",\"marker\":\"/a/m\",\"class\":\"dependency\",\"reason\":\"r\",\"ts_unix\":1,\"source\":\"sweep\"}\n\nNOT JSON\n{\"path\":\"/b\",\"marker\":\"/b/m\",\"class\":\"build\",\"reason\":\"r\",\"ts_unix\":2,\"source\":\"sweep\"}\n",
+        )
+        .unwrap();
+
+        let ledger = Ledger::new(&path);
+        let all = ledger.read_all().unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].path, PathBuf::from("/a"));
+        assert_eq!(all[1].path, PathBuf::from("/b"));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 }

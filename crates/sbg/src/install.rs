@@ -1,4 +1,4 @@
-//! Installing and removing the user-level `resweep` LaunchAgent (no root).
+//! Installing and removing the user-level `resweep` `LaunchAgent` (no root).
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -23,7 +23,7 @@ fn log_path() -> PathBuf {
     config::state_dir().join("resweep.log")
 }
 
-/// Generate the LaunchAgent plist XML.
+/// Generate the `LaunchAgent` plist XML.
 #[must_use]
 pub fn plist_xml(bin: &str, config_path: &str, interval_secs: u64, log: &str) -> String {
     format!(
@@ -59,7 +59,7 @@ pub fn plist_xml(bin: &str, config_path: &str, interval_secs: u64, log: &str) ->
 }
 
 /// Install the binary into `~/.local/bin`, write a default config if absent,
-/// install the LaunchAgent, and load it. All user-level — no sudo.
+/// install the `LaunchAgent`, and load it. All user-level — no sudo.
 pub fn install(config_path: &Path) -> Result<()> {
     let cfg = Config::load(config_path)?;
 
@@ -117,7 +117,7 @@ pub fn install(config_path: &Path) -> Result<()> {
     Ok(())
 }
 
-/// Unload and remove the LaunchAgent (leaves the binary, config, and markers).
+/// Unload and remove the `LaunchAgent` (leaves the binary, config, and markers).
 pub fn uninstall() -> Result<()> {
     let plist = agent_plist_path();
     if plist.exists() {
@@ -169,4 +169,18 @@ fn unload(plist: &Path) {
         .arg("-w")
         .arg(plist)
         .status();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plist_xml_includes_resweep_and_interval() {
+        let xml = plist_xml("/bin/sbg", "/cfg.toml", 7200, "/log.txt");
+        assert!(xml.contains("resweep"));
+        assert!(xml.contains("--config"));
+        assert!(xml.contains("<integer>7200</integer>"));
+        assert!(xml.contains(LABEL));
+    }
 }
